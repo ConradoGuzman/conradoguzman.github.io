@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Interval Timer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #111;
+      --surface: #1e1e1e;
+      --work: #F59E0B;
+      --rest: #10B981;
+      --done: #6366F1;
+      --text: #f4f4f4;
+      --muted: #888;
+      --btn-h: 64px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: env(safe-area-inset-top, 12px) 16px env(safe-area-inset-bottom, 12px);
+      height: 100%;
+    }
+
+    /* ── Status bar ── */
+    #status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0 4px;
+      min-height: 40px;
+    }
+
+    #phase-label {
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--work);
+      transition: color 0.3s;
+    }
+
+    #rep-label {
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    /* ── Countdown ── */
+    #countdown-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    #countdown {
+      font-size: clamp(4rem, 20vw, 6rem);
+      font-weight: 200;
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      transition: color 0.3s;
+    }
+
+    #progress-bar-wrap {
+      width: 100%;
+      height: 8px;
+      background: #333;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    #progress-bar {
+      height: 100%;
+      width: 100%;
+      background: var(--work);
+      border-radius: 99px;
+      transition: width 0.9s linear, background 0.3s;
+    }
+
+    #done-msg {
+      display: none;
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: var(--done);
+      text-align: center;
+      padding: 12px 0;
+    }
+
+    /* ── Stepper controls ── */
+    #steppers {
+      display: flex;
+      gap: 10px;
+      padding: 12px 0 8px;
+    }
+
+    .stepper-group {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stepper-label {
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .stepper-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      width: 100%;
+    }
+
+    .step-btn {
+      flex: 0 0 44px;
+      height: 44px;
+      border: none;
+      border-radius: 10px;
+      background: #2a2a2a;
+      color: var(--text);
+      font-size: 1.4rem;
+      line-height: 1;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: background 0.15s, transform 0.1s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .step-btn:active { transform: scale(0.92); background: #3a3a3a; }
+    .step-btn:disabled { opacity: 0.3; cursor: default; }
+
+    .step-val {
+      flex: 1;
+      text-align: center;
+      font-size: 1.15rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── Action buttons ── */
+    #actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 4px;
+    }
+
+    #btn-start {
+      height: var(--btn-h);
+      border: none;
+      border-radius: 16px;
+      background: var(--work);
+      color: #111;
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: background 0.3s, transform 0.1s, opacity 0.2s;
+    }
+
+    #btn-start:active { transform: scale(0.97); }
+    #btn-start.rest-mode { background: var(--rest); }
+    #btn-start.done-mode { background: var(--done); color: #fff; }
+
+    #btn-reset {
+      height: 48px;
+      border: 1px solid #333;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.95rem;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    #btn-reset:active { background: #2a2a2a; color: var(--text); }
+
+    /* Phase accent glow */
+    body.phase-work #countdown { color: var(--work); }
+    body.phase-rest #countdown { color: var(--rest); }
+    body.phase-done #countdown { color: var(--done); }
+    body.phase-rest #phase-label { color: var(--rest); }
+    body.phase-done #phase-label { color: var(--done); }
+    body.phase-rest #progress-bar { background: var(--rest); }
+    body.phase-done #progress-bar { background: var(--done); }
+  </style>
+</head>
+<body class="phase-work">
+
+  <div id="status-bar">
+    <span id="phase-label">Work</span>
+    <span id="rep-label">Rep 1 / 3</span>
+  </div>
+
+  <div id="countdown-wrap">
+    <div id="countdown">05:00</div>
+    <div id="progress-bar-wrap">
+      <div id="progress-bar"></div>
+    </div>
+    <div id="done-msg">All done! Great work.</div>
+  </div>
+
+  <div id="steppers">
+    <div class="stepper-group">
+      <div class="stepper-label">Work</div>
+      <div class="stepper-row">
+        <button class="step-btn" id="work-minus">−</button>
+        <span class="step-val" id="work-val">5m</span>
+        <button class="step-btn" id="work-plus">+</button>
+      </div>
+    </div>
+    <div class="stepper-group">
+      <div class="stepper-label">Rest</div>
+      <div class="stepper-row">
+        <button class="step-btn" id="rest-minus">−</button>
+        <span class="step-val" id="rest-val">1m</span>
+        <button class="step-btn" id="rest-plus">+</button>
+      </div>
+    </div>
+    <div class="stepper-group">
+      <div class="stepper-label">Reps</div>
+      <div class="stepper-row">
+        <button class="step-btn" id="reps-minus">−</button>
+        <span class="step-val" id="reps-val">3</span>
+        <button class="step-btn" id="reps-plus">+</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="actions">
+    <button id="btn-start">&#9654; Start</button>
+    <button id="btn-reset">&#8635; Reset</button>
+  </div>
+
+  <script>
+    // ── State ──────────────────────────────────────────────────────────────
+    const state = {
+      workMins: 5,
+      restMins: 1,
+      reps: 3,
+      currentRep: 1,
+      phase: 'work',   // 'work' | 'rest' | 'done'
+      secondsLeft: 0,
+      totalSeconds: 0,
+      running: false,
+      intervalId: null,
+      wakeLock: null,
+    };
+
+    // ── DOM refs ───────────────────────────────────────────────────────────
+    const elPhase    = document.getElementById('phase-label');
+    const elRep      = document.getElementById('rep-label');
+    const elCountdown= document.getElementById('countdown');
+    const elBar      = document.getElementById('progress-bar');
+    const elDoneMsg  = document.getElementById('done-msg');
+    const elBtnStart = document.getElementById('btn-start');
+    const elBtnReset = document.getElementById('btn-reset');
+    const elWorkVal  = document.getElementById('work-val');
+    const elRestVal  = document.getElementById('rest-val');
+    const elRepsVal  = document.getElementById('reps-val');
+    const stepBtns   = document.querySelectorAll('.step-btn');
+
+    // ── Audio (Web Audio API) ──────────────────────────────────────────────
+    let audioCtx = null;
+
+    function ensureAudioCtx() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    function playDing(type = 'phase') {
+      ensureAudioCtx();
+      const ctx = audioCtx;
+      if (ctx.state === 'suspended') ctx.resume();
+
+      // Two-tone ding: high then slightly lower
+      const notes = type === 'done' ? [1047, 784, 523] : [880, 1047];
+      let t = ctx.currentTime;
+      notes.forEach((freq, i) => {
+        const osc  = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        const start = t + i * 0.18;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.5, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.9);
+        osc.start(start);
+        osc.stop(start + 0.9);
+      });
+    }
+
+    // ── Wake Lock ──────────────────────────────────────────────────────────
+    async function acquireWakeLock() {
+      if (!('wakeLock' in navigator)) return;
+      try {
+        state.wakeLock = await navigator.wakeLock.request('screen');
+      } catch (_) {}
+    }
+
+    function releaseWakeLock() {
+      if (state.wakeLock) { state.wakeLock.release().catch(() => {}); state.wakeLock = null; }
+    }
+
+    // ── Formatting ─────────────────────────────────────────────────────────
+    function fmt(secs) {
+      const m = Math.floor(secs / 60).toString().padStart(2, '0');
+      const s = (secs % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    // ── Render ─────────────────────────────────────────────────────────────
+    function render() {
+      const { phase, currentRep, reps, secondsLeft, totalSeconds, running } = state;
+
+      // Phase label & body class
+      document.body.className = `phase-${phase}`;
+      if (phase === 'done') {
+        elPhase.textContent = 'Done';
+        elRep.textContent = `${reps} / ${reps} reps`;
+        elDoneMsg.style.display = 'block';
+      } else {
+        elPhase.textContent = phase === 'work' ? 'Work' : 'Rest';
+        elRep.textContent = `Rep ${currentRep} / ${reps}`;
+        elDoneMsg.style.display = 'none';
+      }
+
+      // Countdown
+      elCountdown.textContent = fmt(secondsLeft);
+
+      // Progress bar (fills as time passes)
+      const pct = totalSeconds > 0 ? ((totalSeconds - secondsLeft) / totalSeconds) * 100 : 0;
+      elBar.style.width = pct + '%';
+
+      // Start button
+      if (phase === 'done') {
+        elBtnStart.textContent = '↺ Restart';
+        elBtnStart.className = 'done-mode';
+      } else if (running) {
+        elBtnStart.textContent = '⏸ Pause';
+        elBtnStart.className = phase === 'rest' ? 'rest-mode' : '';
+      } else {
+        elBtnStart.textContent = '▶ Start';
+        elBtnStart.className = phase === 'rest' ? 'rest-mode' : '';
+      }
+
+      // Disable steppers while running
+      stepBtns.forEach(b => { b.disabled = running; });
+
+      // Stepper display values
+      elWorkVal.textContent = state.workMins + 'm';
+      elRestVal.textContent = state.restMins === 0 ? '0m' : state.restMins + 'm';
+      elRepsVal.textContent = state.reps;
+    }
+
+    // ── Timer logic ────────────────────────────────────────────────────────
+    function phaseDuration(phase) {
+      return (phase === 'work' ? state.workMins : state.restMins) * 60;
+    }
+
+    function startPhase(phase, rep) {
+      state.phase = phase;
+      state.currentRep = rep;
+      state.totalSeconds = phaseDuration(phase);
+      state.secondsLeft = state.totalSeconds;
+    }
+
+    function tick() {
+      if (state.secondsLeft > 0) {
+        state.secondsLeft--;
+        render();
+        return;
+      }
+
+      // Timer hit zero — advance
+      if (state.phase === 'work') {
+        if (state.restMins > 0) {
+          playDing('phase');
+          startPhase('rest', state.currentRep);
+        } else {
+          // No rest — go to next rep or done
+          advanceRep();
+        }
+      } else {
+        // rest finished
+        advanceRep();
+      }
+      render();
+    }
+
+    function advanceRep() {
+      if (state.currentRep < state.reps) {
+        playDing('phase');
+        startPhase('work', state.currentRep + 1);
+      } else {
+        // All done
+        playDing('done');
+        clearInterval(state.intervalId);
+        state.intervalId = null;
+        state.running = false;
+        state.phase = 'done';
+        state.secondsLeft = 0;
+        state.totalSeconds = 0;
+        releaseWakeLock();
+      }
+    }
+
+    function startTimer() {
+      if (state.phase === 'done') {
+        resetTimer();
+      }
+      ensureAudioCtx();
+      state.running = true;
+      acquireWakeLock();
+      if (state.secondsLeft === 0) {
+        startPhase('work', 1);
+      }
+      state.intervalId = setInterval(tick, 1000);
+      render();
+    }
+
+    function pauseTimer() {
+      clearInterval(state.intervalId);
+      state.intervalId = null;
+      state.running = false;
+      releaseWakeLock();
+      render();
+    }
+
+    function resetTimer() {
+      clearInterval(state.intervalId);
+      state.intervalId = null;
+      state.running = false;
+      state.phase = 'work';
+      state.currentRep = 1;
+      state.totalSeconds = state.workMins * 60;
+      state.secondsLeft = state.totalSeconds;
+      releaseWakeLock();
+      render();
+    }
+
+    // ── Button handlers ────────────────────────────────────────────────────
+    elBtnStart.addEventListener('click', () => {
+      if (state.phase === 'done') { resetTimer(); return; }
+      state.running ? pauseTimer() : startTimer();
+    });
+
+    elBtnReset.addEventListener('click', () => { resetTimer(); });
+
+    // Stepper helpers
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+    function makeStepper(plusId, minusId, getter, setter, min, max, afterChange) {
+      document.getElementById(plusId).addEventListener('click', () => {
+        setter(clamp(getter() + 1, min, max));
+        afterChange();
+      });
+      document.getElementById(minusId).addEventListener('click', () => {
+        setter(clamp(getter() - 1, min, max));
+        afterChange();
+      });
+    }
+
+    makeStepper('work-plus', 'work-minus',
+      () => state.workMins,
+      v => { state.workMins = v; },
+      1, 60,
+      () => { if (!state.running && state.phase === 'work') { state.totalSeconds = state.workMins * 60; state.secondsLeft = state.totalSeconds; } render(); }
+    );
+
+    makeStepper('rest-plus', 'rest-minus',
+      () => state.restMins,
+      v => { state.restMins = v; },
+      0, 30,
+      () => render()
+    );
+
+    makeStepper('reps-plus', 'reps-minus',
+      () => state.reps,
+      v => { state.reps = v; },
+      1, 20,
+      () => render()
+    );
+
+    // Re-acquire wake lock on visibility change (phone unlock)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.running) acquireWakeLock();
+    });
+
+    // ── Init ───────────────────────────────────────────────────────────────
+    resetTimer();
+  </script>
+</body>
+</html>
